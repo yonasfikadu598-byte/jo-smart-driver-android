@@ -7,11 +7,35 @@ import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.*;
+import android.os.Handler;
+import android.os.Looper;
+
+import org.json.JSONObject;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.io.OutputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
-    private int navy = Color.rgb(16, 36, 58);
-    private int gold = Color.rgb(217, 154, 36);
+    private final int navy = Color.rgb(16, 36, 58);
+    private final int gold = Color.rgb(217, 154, 36);
+
+    // Replace with the real HTTPS backend address after hosting.
+    private static final String API_BASE_URL =
+            "https://YOUR-HTTPS-HOST";
+
+    private final ExecutorService executor =
+            Executors.newSingleThreadExecutor();
+
+    private final Handler mainHandler =
+            new Handler(Looper.getMainLooper());
+
+    private String authToken = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,14 +72,14 @@ public class MainActivity extends Activity {
         card.setBackgroundColor(Color.WHITE);
 
         TextView title = new TextView(this);
-        title.setText("Welcome Back");
+        title.setText("Driver Login");
         title.setTextSize(23);
         title.setTypeface(null, Typeface.BOLD);
         title.setTextColor(navy);
 
-        EditText username = new EditText(this);
-        username.setHint("Username");
-        username.setSingleLine(true);
+        EditText employeeId = new EditText(this);
+        employeeId.setHint("Employee ID");
+        employeeId.setSingleLine(true);
 
         EditText password = new EditText(this);
         password.setHint("Password");
@@ -73,10 +97,10 @@ public class MainActivity extends Activity {
         message.setText("Secure system access");
         message.setTextColor(Color.GRAY);
         message.setGravity(Gravity.CENTER);
-        message.setTextSize(12);
+        message.setTextSize(13);
 
         card.addView(title);
-        card.addView(username);
+        card.addView(employeeId);
         card.addView(password);
         card.addView(login);
 
@@ -101,14 +125,124 @@ public class MainActivity extends Activity {
         root.addView(message, messageParams);
 
         login.setOnClickListener(v -> {
-            if (username.getText().toString().trim().isEmpty()
-                    || password.getText().toString().isEmpty()) {
-                message.setText("Please enter username and password.");
-            } else {
-                message.setText("API connection is not configured yet.");
+            String id = employeeId.getText().toString().trim();
+            String pass = password.getText().toString();
+
+            if (id.isEmpty() || pass.isEmpty()) {
+                message.setText("Please enter Employee ID and password.");
+                return;
             }
+
+            if (API_BASE_URL.contains("YOUR-HTTPS-HOST")) {
+                message.setText("Backend HTTPS address is not configured.");
+                return;
+            }
+
+            login.setEnabled(false);
+            message.setText("Connecting to JO SMART...");
+
+            executor.execute(() -> {
+                try {
+                    JSONObject body = new JSONObject();
+                    body.put("employee_id", id);
+                    body.put("password", pass);
+
+                    URL url = new URL(
+                        API_BASE_URL + "/api/driver/login"
+                    );
+
+                    HttpURLConnection connection =
+                        (HttpURLConnection) url.openConnection();
+
+                    connection.setRequestMethod("POST");
+                    connection.setConnectTimeout(15000);
+                    connection.setReadTimeout(15000);
+                    connection.setDoOutput(true);
+                    connection.setRequestProperty(
+                        "Content-Type", "application/json; charset=UTF-8"
+                    );
+                    connection.setRequestProperty(
+                        "Accept", "application/json"
+                    );
+
+                    byte[] payload =
+                        body.toString().getBytes(StandardCharsets.UTF_8);
+
+                    try (OutputStream output =
+                            connection.getOutputStream()) {
+                        output.write(payload);
+                    }
+
+                    int status = connection.getResponseCode();
+
+                    InputStream input = status >= 200 && status < 400
+                        ? connection.getInputStream()
+                        : connection.getErrorStream();
+
+                    ByteArrayOutputStream buffer =
+                        new ByteArrayOutputStream();
+
+                    if (input != null) {
+                        byte[] bytes = new byte[1024];
+                        int count;
+                        while ((count = input.read(bytes)) != -1) {
+                            buffer.write(bytes, 0, count);
+                        }
+                        input.close();
+                    }
+
+                    connection.disconnect();
+
+                    JSONObject response = new JSONObject(
+                        buffer.toString("UTF-8")
+                    );
+
+                    if (status == 200 &&
+                            response.optBoolean("success")) {
+
+                        JSONObject driver =
+                            response.getJSONObject("driver");
+
+                        String name =
+                            driver.optString("driver_name", "Driver");
+
+                        String token =
+                            response.getString("token");
+
+                        mainHandler.post(() -> {
+                            authToken = token;
+                            message.setText("Welcome, " + name);
+                            title.setText("Login Successful");
+                            employeeId.setVisibility(android.view.View.GONE);
+                            password.setVisibility(android.view.View.GONE);
+                            login.setVisibility(android.view.View.GONE);
+                        });
+
+                    } else {
+                        String error = response.optString(
+                            "message", "Login failed."
+                        );
+                        mainHandler.post(() -> message.setText(error));
+                    }
+
+                } catch (Exception e) {
+                    mainHandler.post(() ->
+                        message.setText(
+                            "Connection failed. Check backend address and Internet."
+                        )
+                    );
+                } finally {
+                    mainHandler.post(() -> login.setEnabled(true));
+                }
+            });
         });
 
         setContentView(root);
+    }
+
+    @Override
+    protected void onDestroy() {
+        executor.shutdownNow();
+        super.onDestroy();
     }
 }
