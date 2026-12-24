@@ -58,6 +58,15 @@ public class MainActivity extends Activity {
     private EditText loadedKm;
     private EditText emptyKm;
 
+    private EditText fuelDate;
+    private EditText fuelLiters;
+    private EditText fuelPrice;
+    private EditText fuelOdometer;
+    private EditText fuelStation;
+    private EditText fuelReference;
+    private EditText fuelNotes;
+    private Spinner fuelType;
+
     private Button loginButton;
 
     @Override
@@ -296,6 +305,59 @@ public class MainActivity extends Activity {
 
         addDivider();
 
+        TextView fuelTitle = text("REGISTER FUEL", 18, navy, true);
+        content.addView(fuelTitle);
+
+        TextView fuelInfo = text(
+                "Register fuel for your currently assigned ACTIVE vehicle.",
+                13, Color.DKGRAY, false
+        );
+        content.addView(fuelInfo);
+
+        fuelDate = field("Fuel Date (YYYY-MM-DD)", InputType.TYPE_CLASS_DATETIME);
+        fuelType = new Spinner(this);
+        ArrayAdapter<String> fuelAdapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                new String[]{"Diesel", "Petrol"}
+        );
+        fuelAdapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item
+        );
+        fuelType.setAdapter(fuelAdapter);
+
+        fuelLiters = field(
+                "Liters",
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+        );
+        fuelPrice = field(
+                "Price per Liter",
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+        );
+        fuelOdometer = field(
+                "Fuel Odometer KM",
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+        );
+        fuelStation = field("Fuel Station", InputType.TYPE_CLASS_TEXT);
+        fuelReference = field("Reference Number", InputType.TYPE_CLASS_TEXT);
+        fuelNotes = field("Notes", InputType.TYPE_CLASS_TEXT);
+
+        Button fuelButton = button("SAVE FUEL RECORD");
+
+        content.addView(fuelDate);
+        content.addView(fuelType);
+        content.addView(fuelLiters);
+        content.addView(fuelPrice);
+        content.addView(fuelOdometer);
+        content.addView(fuelStation);
+        content.addView(fuelReference);
+        content.addView(fuelNotes);
+        content.addView(fuelButton);
+
+        fuelButton.setOnClickListener(v -> registerFuel(fuelButton));
+
+        addDivider();
+
         Button refreshButton = button("REFRESH DASHBOARD");
         Button logoutButton = button("LOGOUT");
 
@@ -507,6 +569,87 @@ public class MainActivity extends Activity {
 
             if (response.optBoolean("success")) {
                 loadDashboard();
+            }
+        });
+    }
+
+    private void registerFuel(Button b) {
+        String date = fuelDate.getText().toString().trim();
+        String litersText = fuelLiters.getText().toString().trim();
+        String priceText = fuelPrice.getText().toString().trim();
+        String odometerText = fuelOdometer.getText().toString().trim();
+
+        if (date.isEmpty() || litersText.isEmpty()
+                || priceText.isEmpty() || odometerText.isEmpty()) {
+            message.setText("Enter date, liters, price and odometer.");
+            return;
+        }
+
+        double liters;
+        double price;
+        double odometer;
+
+        try {
+            liters = Double.parseDouble(litersText);
+            price = Double.parseDouble(priceText);
+            odometer = Double.parseDouble(odometerText);
+
+            if (!Double.isFinite(liters) || !Double.isFinite(price)
+                    || !Double.isFinite(odometer)
+                    || liters <= 0 || price < 0 || odometer < 0) {
+                throw new NumberFormatException();
+            }
+        } catch (Exception e) {
+            message.setText("Enter valid fuel numbers.");
+            return;
+        }
+
+        JSONObject body = new JSONObject();
+
+        try {
+            body.put("fuel_date", date);
+            body.put("fuel_type", fuelType.getSelectedItem().toString());
+            body.put("liters", liters);
+            body.put("price_per_liter", price);
+            body.put("odometer", odometer);
+            body.put("station", fuelStation.getText().toString().trim());
+            body.put("reference", fuelReference.getText().toString().trim());
+            body.put("notes", fuelNotes.getText().toString().trim());
+        } catch (Exception e) {
+            message.setText("Could not prepare fuel request.");
+            return;
+        }
+
+        b.setEnabled(false);
+        message.setText("Saving fuel record...");
+
+        runApi("POST", "/api/driver/fuel", body, authToken, response -> {
+            b.setEnabled(true);
+
+            message.setText(response.optString(
+                    "message",
+                    response.optBoolean("success")
+                            ? "Fuel saved."
+                            : "Could not save fuel."
+            ));
+
+            if (response.optBoolean("success")) {
+                fuelLiters.setText("");
+                fuelPrice.setText("");
+                fuelOdometer.setText("");
+                fuelStation.setText("");
+                fuelReference.setText("");
+                fuelNotes.setText("");
+
+                JSONObject fuel = response.optJSONObject("fuel");
+                if (fuel != null) {
+                    message.setText(
+                            response.optString("message")
+                            + " Total: "
+                            + fuel.optDouble("total_cost")
+                            + " Birr."
+                    );
+                }
             }
         });
     }
