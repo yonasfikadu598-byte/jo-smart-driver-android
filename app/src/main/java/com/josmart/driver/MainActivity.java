@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
     private final int background = Color.rgb(245, 247, 250);
 
     // Configure the real HTTPS address after backend hosting.
-    private static final String API_BASE_URL = "https://YOUR-HTTPS-HOST";
+    private static final String API_BASE_URL = BuildConfig.API_BASE_URL;
 
     private final ExecutorService executor =
             Executors.newSingleThreadExecutor();

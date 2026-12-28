@@ -6,6 +6,19 @@ android {
     namespace 'com.josmart.driver'
     compileSdk 35
 
+    buildFeatures {
+        buildConfig true
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField "String", "API_BASE_URL", '"http://127.0.0.1:8080"'
+        }
+        release {
+            buildConfigField "String", "API_BASE_URL", '"https://YOUR-HTTPS-HOST"'
+        }
+    }
+
     defaultConfig {
         applicationId 'com.josmart.driver'
         minSdk 23
